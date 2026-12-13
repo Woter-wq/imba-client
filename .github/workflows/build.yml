@@ -13,7 +13,7 @@ jobs:
       - name: Fix Gradle Wrapper
         run: |
           mkdir -p gradle/wrapper
-          curl -L -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.4.0/gradle/wrapper/gradle-wrapper.jar
+          curl -L -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/FabricMC/fabric-example-mod/1.21.4/gradle/wrapper/gradle-wrapper.jar
       - name: Make gradlew executable
         run: chmod +x ./gradlew
       - name: Build with Gradle
