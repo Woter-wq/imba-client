@@ -23,7 +23,7 @@ public class ImbaClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey.wasPressed()) {
-                if (client.currentScreen == null) client.setScreen(new VibeMenuScreen());
+                if (client.currentScreen == null) client.setScreen(new ImbaMenuScreen());
             }
             ModuleManager.onTick(client);
         });
