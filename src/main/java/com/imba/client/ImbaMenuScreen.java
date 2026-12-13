@@ -12,8 +12,6 @@ public class ImbaMenuScreen extends Screen {
 
     private boolean isDragging = false;
     private int dragOffsetX, dragOffsetY;
-    
-    private long openTime = 0;
 
     private final int bgColor = 0xF015151C;       
     private final int sidebarColor = 0xF0101015;  
@@ -30,61 +28,53 @@ public class ImbaMenuScreen extends Screen {
     protected void init() {
         this.guiX = (this.width - guiWidth) / 2;
         this.guiY = (this.height - guiHeight) / 2;
-        this.openTime = System.currentTimeMillis();
     }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, this.width, this.height, 0x60000000); 
 
-        // Безопасная анимация (если вдруг зависнет, меню просто появится сразу)
-        float animProgress = 1.0f;
-        try {
-            animProgress = Math.min(1.0f, (System.currentTimeMillis() - openTime) / 200.0f);
-        } catch (Exception ignored) {}
-
-        int animOffsetY = (int) ((1.0f - animProgress) * 50);
-        int animatedY = guiY + animOffsetY;
-
-        drawRoundedRect(ctx, guiX, animatedY, guiWidth, guiHeight, bgColor);
-        drawRoundedRect(ctx, guiX, animatedY, 85, guiHeight, sidebarColor);
+        // Панели
+        drawRoundedRect(ctx, guiX, guiY, guiWidth, guiHeight, bgColor);
+        drawRoundedRect(ctx, guiX, guiY, 85, guiHeight, sidebarColor);
 
         // Шапка
-        drawRoundedRect(ctx, guiX, animatedY, guiWidth, 30, 0xFF1A1A22);
-        ctx.drawTextWithShadow(this.textRenderer, "IMBA", guiX + 15, animatedY + 11, accentColor);
-        ctx.drawTextWithShadow(this.textRenderer, "[ Тяни за эту панель ]", guiX + 150, animatedY + 11, grayText);
+        drawRoundedRect(ctx, guiX, guiY, guiWidth, 30, 0xFF1A1A22);
+        ctx.drawTextWithShadow(this.textRenderer, "IMBA", guiX + 15, guiY + 11, accentColor);
+        ctx.drawTextWithShadow(this.textRenderer, "[ Тяни за эту панель ]", guiX + 150, guiY + 11, grayText);
 
-        // Профиль
-        drawRoundedRect(ctx, guiX + 10, animatedY + 45, 65, 35, cardColor);
-        ctx.drawTextWithShadow(this.textRenderer, "Woter-wq", guiX + 15, animatedY + 55, textColor);
-        ctx.drawTextWithShadow(this.textRenderer, "User", guiX + 15, animatedY + 67, grayText);
+        // Профиль и Вкладки
+        drawRoundedRect(ctx, guiX + 10, guiY + 45, 65, 35, cardColor);
+        ctx.drawTextWithShadow(this.textRenderer, "Woter-wq", guiX + 15, guiY + 55, textColor);
+        ctx.drawTextWithShadow(this.textRenderer, "User", guiX + 15, guiY + 67, grayText);
 
-        // Вкладки
-        ctx.drawTextWithShadow(this.textRenderer, "Combat", guiX + 15, animatedY + 100, accentColor);
-        ctx.drawTextWithShadow(this.textRenderer, "Visuals", guiX + 15, animatedY + 120, grayText);
-        ctx.drawTextWithShadow(this.textRenderer, "Movement", guiX + 15, animatedY + 140, grayText);
-        ctx.drawTextWithShadow(this.textRenderer, "Misc", guiX + 15, animatedY + 160, grayText);
+        ctx.drawTextWithShadow(this.textRenderer, "Combat", guiX + 15, guiY + 100, accentColor);
+        ctx.drawTextWithShadow(this.textRenderer, "Visuals", guiX + 15, guiY + 120, grayText);
+        ctx.drawTextWithShadow(this.textRenderer, "Movement", guiX + 15, guiY + 140, grayText);
+        ctx.drawTextWithShadow(this.textRenderer, "Misc", guiX + 15, guiY + 160, grayText);
 
-        // Безопасная проверка, чтобы игра не вылетала
+        // ================= МОДУЛИ =================
         if (ModuleManager.MODULES.isEmpty()) return;
         
         Module firstMod = ModuleManager.MODULES.get(0);
         if (firstMod instanceof KillAuraModule aura) {
             int leftX = guiX + 95;
-            int leftY = animatedY + 45;
+            int leftY = guiY + 45;
             
+            // Карточка KillAura (сделали чуть меньше, так как убрали одну кнопку)
             drawRoundedRect(ctx, leftX, leftY, 145, 85, cardColor);
-            ctx.drawTextWithShadow(this.textRenderer, "KillAura", leftX + 10, leftY + 10, textColor);
-            drawToggle(ctx, aura, leftX + 115, leftY + 8);
+            ctx.drawTextWithShadow(this.textRenderer, "KillAura", leftX + 10, leftY + 8, textColor);
+            drawToggle(ctx, aura, leftX + 115, leftY + 6);
 
-            ctx.drawTextWithShadow(this.textRenderer, "Rotation", leftX + 10, leftY + 35, grayText);
-            drawRoundedRect(ctx, leftX + 65, leftY + 30, 70, 16, 0xFF2A2A35); 
-            ctx.drawTextWithShadow(this.textRenderer, aura.getRotationName(), leftX + 72, leftY + 34, accentColor);
+            // Оставили только AimPoint
+            ctx.drawTextWithShadow(this.textRenderer, "Aim", leftX + 10, leftY + 32, grayText);
+            drawRoundedRect(ctx, leftX + 65, leftY + 27, 70, 16, 0xFF2A2A35);
+            ctx.drawTextWithShadow(this.textRenderer, aura.getAimPointName(), leftX + 72, leftY + 31, accentColor);
         }
 
         // Правая колонка
         int rightX = guiX + 250;
-        int rightY = animatedY + 45;
+        int rightY = guiY + 45;
         for (int i = 1; i < ModuleManager.MODULES.size(); i++) {
             if (i > 6) break; 
             Module m = ModuleManager.MODULES.get(i);
@@ -114,6 +104,7 @@ public class ImbaMenuScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) { 
+            // Перетаскивание
             if (mouseX >= guiX && mouseX <= guiX + guiWidth && mouseY >= guiY && mouseY <= guiY + 30) {
                 isDragging = true;
                 dragOffsetX = (int) mouseX - guiX;
@@ -128,17 +119,19 @@ public class ImbaMenuScreen extends Screen {
                 int leftX = guiX + 95;
                 int leftY = guiY + 45;
 
-                if (mouseX >= leftX + 60 && mouseX <= leftX + 145 && mouseY >= leftY + 25 && mouseY <= leftY + 45) {
-                    aura.cycleRotation();
-                    return true;
-                }
-
+                // Клик по тумблеру KillAura
                 if (mouseX >= leftX + 110 && mouseX <= leftX + 145 && mouseY >= leftY && mouseY <= leftY + 20) {
                     aura.toggle();
                     return true;
                 }
+                // Клик по Aim
+                if (mouseX >= leftX + 65 && mouseX <= leftX + 135 && mouseY >= leftY + 27 && mouseY <= leftY + 43) {
+                    aura.cycleAimPoint();
+                    return true;
+                }
             }
 
+            // Клики по модулям справа
             int rightX = guiX + 250;
             int rightY = guiY + 45;
             for (int i = 1; i < ModuleManager.MODULES.size(); i++) {
@@ -172,4 +165,4 @@ public class ImbaMenuScreen extends Screen {
 
     @Override
     public boolean shouldPause() { return false; }
-}
+                }
