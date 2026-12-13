@@ -4,7 +4,6 @@ import com.imba.client.modules.KillAuraModule;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
-import org.lwjgl.glfw.GLFW;
 
 public class ImbaMenuScreen extends Screen {
     private int guiX, guiY;
@@ -14,7 +13,6 @@ public class ImbaMenuScreen extends Screen {
     private boolean isDragging = false;
     private int dragOffsetX, dragOffsetY;
     
-    // Для анимации появления
     private long openTime = 0;
 
     private final int bgColor = 0xF015151C;       
@@ -32,27 +30,26 @@ public class ImbaMenuScreen extends Screen {
     protected void init() {
         this.guiX = (this.width - guiWidth) / 2;
         this.guiY = (this.height - guiHeight) / 2;
-        this.openTime = System.currentTimeMillis(); // Запоминаем время открытия
+        this.openTime = System.currentTimeMillis();
     }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        // Эффект затемнения фона игры (без размытия)
         ctx.fill(0, 0, this.width, this.height, 0x60000000); 
 
-        // === АНИМАЦИЯ ПОЯВЛЕНИЯ ===
-        // Вычисляем прогресс от 0.0 до 1.0 за 200 миллисекунд
-        float animProgress = Math.min(1.0f, (System.currentTimeMillis() - openTime) / 200.0f);
-        
-        // Смещение Y (меню выезжает снизу вверх) и прозрачность
+        // Безопасная анимация (если вдруг зависнет, меню просто появится сразу)
+        float animProgress = 1.0f;
+        try {
+            animProgress = Math.min(1.0f, (System.currentTimeMillis() - openTime) / 200.0f);
+        } catch (Exception ignored) {}
+
         int animOffsetY = (int) ((1.0f - animProgress) * 50);
         int animatedY = guiY + animOffsetY;
 
-        // Отрисовка стеклянных панелей с закругленными углами (симуляция)
         drawRoundedRect(ctx, guiX, animatedY, guiWidth, guiHeight, bgColor);
         drawRoundedRect(ctx, guiX, animatedY, 85, guiHeight, sidebarColor);
 
-        // Шапка для перетаскивания
+        // Шапка
         drawRoundedRect(ctx, guiX, animatedY, guiWidth, 30, 0xFF1A1A22);
         ctx.drawTextWithShadow(this.textRenderer, "IMBA", guiX + 15, animatedY + 11, accentColor);
         ctx.drawTextWithShadow(this.textRenderer, "[ Тяни за эту панель ]", guiX + 150, animatedY + 11, grayText);
@@ -68,18 +65,22 @@ public class ImbaMenuScreen extends Screen {
         ctx.drawTextWithShadow(this.textRenderer, "Movement", guiX + 15, animatedY + 140, grayText);
         ctx.drawTextWithShadow(this.textRenderer, "Misc", guiX + 15, animatedY + 160, grayText);
 
-        // Модули
-        int leftX = guiX + 95;
-        int leftY = animatedY + 45;
-        KillAuraModule aura = (KillAuraModule) ModuleManager.MODULES.get(0);
+        // Безопасная проверка, чтобы игра не вылетала
+        if (ModuleManager.MODULES.isEmpty()) return;
         
-        drawRoundedRect(ctx, leftX, leftY, 145, 85, cardColor);
-        ctx.drawTextWithShadow(this.textRenderer, "KillAura", leftX + 10, leftY + 10, textColor);
-        drawToggle(ctx, aura, leftX + 115, leftY + 8);
+        Module firstMod = ModuleManager.MODULES.get(0);
+        if (firstMod instanceof KillAuraModule aura) {
+            int leftX = guiX + 95;
+            int leftY = animatedY + 45;
+            
+            drawRoundedRect(ctx, leftX, leftY, 145, 85, cardColor);
+            ctx.drawTextWithShadow(this.textRenderer, "KillAura", leftX + 10, leftY + 10, textColor);
+            drawToggle(ctx, aura, leftX + 115, leftY + 8);
 
-        ctx.drawTextWithShadow(this.textRenderer, "Rotation", leftX + 10, leftY + 35, grayText);
-        drawRoundedRect(ctx, leftX + 65, leftY + 30, 70, 16, 0xFF2A2A35); 
-        ctx.drawTextWithShadow(this.textRenderer, aura.getRotationName(), leftX + 72, leftY + 34, accentColor);
+            ctx.drawTextWithShadow(this.textRenderer, "Rotation", leftX + 10, leftY + 35, grayText);
+            drawRoundedRect(ctx, leftX + 65, leftY + 30, 70, 16, 0xFF2A2A35); 
+            ctx.drawTextWithShadow(this.textRenderer, aura.getRotationName(), leftX + 72, leftY + 34, accentColor);
+        }
 
         // Правая колонка
         int rightX = guiX + 250;
@@ -94,11 +95,9 @@ public class ImbaMenuScreen extends Screen {
         }
     }
 
-    // Метод для создания эффекта закругленных углов
     private void drawRoundedRect(DrawContext ctx, int x, int y, int width, int height, int color) {
-        ctx.fill(x + 2, y, x + width - 2, y + height, color); // Центр
-        ctx.fill(x, y + 2, x + width, y + height - 2, color); // По бокам
-        // Закругления по углам (имитация)
+        ctx.fill(x + 2, y, x + width - 2, y + height, color); 
+        ctx.fill(x, y + 2, x + width, y + height - 2, color); 
         ctx.fill(x + 1, y + 1, x + 3, y + 3, color);
         ctx.fill(x + width - 3, y + 1, x + width - 1, y + 3, color);
         ctx.fill(x + 1, y + height - 3, x + 3, y + height - 1, color);
@@ -122,18 +121,22 @@ public class ImbaMenuScreen extends Screen {
                 return true;
             }
 
-            int leftX = guiX + 95;
-            int leftY = guiY + 45;
-            KillAuraModule aura = (KillAuraModule) ModuleManager.MODULES.get(0);
+            if (ModuleManager.MODULES.isEmpty()) return false;
+            Module firstMod = ModuleManager.MODULES.get(0);
+            
+            if (firstMod instanceof KillAuraModule aura) {
+                int leftX = guiX + 95;
+                int leftY = guiY + 45;
 
-            if (mouseX >= leftX + 60 && mouseX <= leftX + 145 && mouseY >= leftY + 25 && mouseY <= leftY + 45) {
-                aura.cycleRotation();
-                return true;
-            }
+                if (mouseX >= leftX + 60 && mouseX <= leftX + 145 && mouseY >= leftY + 25 && mouseY <= leftY + 45) {
+                    aura.cycleRotation();
+                    return true;
+                }
 
-            if (mouseX >= leftX + 110 && mouseX <= leftX + 145 && mouseY >= leftY && mouseY <= leftY + 20) {
-                aura.toggle();
-                return true;
+                if (mouseX >= leftX + 110 && mouseX <= leftX + 145 && mouseY >= leftY && mouseY <= leftY + 20) {
+                    aura.toggle();
+                    return true;
+                }
             }
 
             int rightX = guiX + 250;
