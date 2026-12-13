@@ -25,8 +25,8 @@ public class KillAuraModule extends Module {
                 .filter(p -> p != mc.player)
                 .filter(PlayerEntity::isAlive)
                 .filter(p -> !p.isSpectator() && !p.isCreative())
-                .filter(p -> mc.player.distanceToSqr(p) <= rangeSq)
-                .min(Comparator.comparingDouble(mc.player::distanceToSqr));
+                .filter(p -> mc.player.squaredDistanceTo(p) <= rangeSq)
+                .min(Comparator.comparingDouble(mc.player::squaredDistanceTo));
 
         if (targetOpt.isEmpty()) return;
         PlayerEntity target = targetOpt.get();
