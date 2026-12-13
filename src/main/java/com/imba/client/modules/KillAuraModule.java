@@ -2,7 +2,7 @@ package com.imba.client.modules;
 
 import com.imba.client.Module;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.util.Hand;
 
 import java.util.Comparator;
@@ -19,17 +19,17 @@ public class KillAuraModule extends Module {
     public void onTick(MinecraftClient mc) {
         if (mc.player == null || mc.world == null) return;
 
-        // Поиск цели
+        // Поиск цели (теперь используем AbstractClientPlayerEntity)
         double rangeSq = range * range;
-        Optional<PlayerEntity> targetOpt = mc.world.getPlayers().stream()
+        Optional<AbstractClientPlayerEntity> targetOpt = mc.world.getPlayers().stream()
                 .filter(p -> p != mc.player)
-                .filter(PlayerEntity::isAlive)
+                .filter(AbstractClientPlayerEntity::isAlive)
                 .filter(p -> !p.isSpectator() && !p.isCreative())
                 .filter(p -> mc.player.squaredDistanceTo(p) <= rangeSq)
                 .min(Comparator.comparingDouble(mc.player::squaredDistanceTo));
 
         if (targetOpt.isEmpty()) return;
-        PlayerEntity target = targetOpt.get();
+        AbstractClientPlayerEntity target = targetOpt.get();
 
         // Поворот камеры
         double dx = target.getX() - mc.player.getX();
