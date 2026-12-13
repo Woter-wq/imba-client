@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "imba-client",
+  "version": "1.0.0",
+  "name": "Imba Client",
+  "description": "My personal client.",
+  "authors": ["Woter-wq"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.imba.client.ImbaClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.9",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
