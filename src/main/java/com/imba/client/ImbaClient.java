@@ -12,8 +12,10 @@ public class ImbaClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // Инициализируем модули
         ModuleManager.init();
 
+        // Назначаем клавишу Right Shift
         openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.imba.client.open_menu",
                 InputUtil.Type.KEYSYM,
@@ -22,9 +24,12 @@ public class ImbaClient implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            // Если нажата клавиша открытия меню
             while (openMenuKey.wasPressed()) {
-                if (client.currentScreen == null) client.setScreen(new ImbaMenuScreen());
+                // Открываем меню (без проверки на другие экраны, чтобы работало всегда)
+                client.setScreen(new ImbaMenuScreen());
             }
+            // Тик модулей (КиллАура, Strafe и т.д.)
             ModuleManager.onTick(client);
         });
     }
