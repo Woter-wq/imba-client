@@ -12,9 +12,8 @@ public class KillAuraModule extends Module {
     private final double range = 3.0;
     public static AbstractClientPlayerEntity currentTarget = null;
     
-    // Убрали все режимы. Теперь всегда только тихая аура!
+    // Настройки AimPoint
     public AimPoint aimPoint = AimPoint.BODY;
-
     public enum AimPoint { HEAD, BODY, FEET }
     
     public KillAuraModule() { super("KillAura"); }
@@ -64,8 +63,10 @@ public class KillAuraModule extends Module {
         float originalYaw = mc.player.getYaw();
         float originalPitch = mc.player.getPitch();
 
-        // 3. ОТПРАВЛЯЕМ НЕВИДИМЫЙ ПАКЕТ СЕРВЕРУ (Твоя камера не двигается!)
-        mc.getNetworkHandler().sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(targetYaw, targetPitch, mc.player.isOnGround()));
+        // 3. ОТПРАВЛЯЕМ НЕВИДИМЫЙ ПАКЕТ СЕРВЕРУ
+        // В 1.21.4 добавили 4-й параметр horizontalCollision (упор в стену)
+        mc.getNetworkHandler().sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(
+                targetYaw, targetPitch, mc.player.isOnGround(), mc.player.horizontalCollision));
 
         // 4. Бьем
         if (mc.player.getAttackCooldownProgress(0.5f) >= 1.0f) {
@@ -73,7 +74,8 @@ public class KillAuraModule extends Module {
             mc.player.swingHand(Hand.MAIN_HAND);
         }
 
-        // 5. Возвращаем серверу твой настоящий взгляд, чтобы ты мог крутиться
-        mc.getNetworkHandler().sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(originalYaw, originalPitch, mc.player.isOnGround()));
+        // 5. Возвращаем серверу твой настоящий взгляд
+        mc.getNetworkHandler().sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(
+                originalYaw, originalPitch, mc.player.isOnGround(), mc.player.horizontalCollision));
     }
 }
