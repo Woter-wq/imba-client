@@ -9,11 +9,10 @@ import net.minecraft.item.SwordItem;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.BlockShapeType;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 
 import java.util.Comparator;
 import java.util.Random;
@@ -178,14 +177,19 @@ public class KillAuraModule extends Module {
     }
 
     // ── Рейкаст от глаз до центра хитбокса (отсекает стены) ────
-    // Работает на 1.21.x без HitContext (которого в твоей версии нет)
+    // Работает на 1.20.x и 1.21.x без HitContext и без BlockShapeType
     private boolean canSeeTarget(MinecraftClient mc, PlayerEntity from, LivingEntity to) {
         Vec3d eye = from.getEyePos();
         Vec3d end = to.getBoundingBox().getCenter();
 
-        BlockHitResult bhr = mc.world.raycastBlock(
-                eye, end, to.getBlockPos(), BlockShapeType.Companion.getOUTLINE(), HitResult.Type.BLOCK
+        RaycastContext context = new RaycastContext(
+                eye, end,
+                net.minecraft.world.RaycastContext.ShapeType.COLLIDER,
+                net.minecraft.world.RaycastContext.FluidHandling.NONE,
+                from
         );
+        BlockHitResult bhr = mc.world.raycast(context);
+
         if (bhr.getType() == HitResult.Type.BLOCK) {
             Vec3d hitPos = bhr.getPos();
             if (hitPos.squaredDistanceTo(eye) < end.squaredDistanceTo(eye)) {
@@ -204,4 +208,4 @@ public class KillAuraModule extends Module {
         float gcd = f * f * f * 1.2f;
         return delta - (delta % gcd);
     }
-}
+            }
