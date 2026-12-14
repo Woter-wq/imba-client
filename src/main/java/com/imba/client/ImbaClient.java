@@ -1,49 +1,45 @@
-package com.imba.client;
+package com.example.imbaclient;
 
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import org.lwjgl.glfw.GLFW;
+import net.fabricmc.fabric.api.client.rendering.v1.HudLayerRegistrationCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.IdentifiedLayer;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.util.Identifier;
 
 public class ImbaClient implements ClientModInitializer {
-    public static KeyBinding openMenuKey;
-    
-    // Переменная для отслеживания нажатия
-    private static boolean isShiftDown = false;
-
     @Override
     public void onInitializeClient() {
-        ModuleManager.init();
+        HudLayerRegistrationCallback.EVENT.register(layeredDrawer ->
+            layeredDrawer.attachLayerAfter(
+                IdentifiedLayer.MISC_OVERLAYS,
+                Identifier.of("imbaclient", "hud"),
+                (context, tickCounter) -> renderHud()
+            )
+        );
+    }
 
-        // Оставляем стандартную регистрацию для настроек
-        openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.imba.client.open_menu",
-                InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_RIGHT_SHIFT,
-                "category.imba.client"
-        ));
+    private static void renderHud() {
+        MinecraftClient client = MinecraftClient.getInstance();
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.getWindow() == null) return;
+        if (client.player == null || client.options.hudHidden) {
+            return;
+        }
 
-            // ПРЯМОЙ ОПРОС КЛАВИАТУРЫ (в обход стандартных настроек)
-            // Проверяем, зажат ли Right Shift прямо сейчас
-            boolean currentShiftState = GLFW.glfwGetKey(client.getWindow().getHandle(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+        int x = 8;
+        int y = 8;
 
-            // Если клавиша только что была нажата (а в прошлом тике не была)
-            if (currentShiftState && !isShiftDown) {
-                if (client.currentScreen == null) {
-                    client.setScreen(new ImbaMenuScreen());
-                }
-            }
-            
-            // Обновляем состояние
-            isShiftDown = currentShiftState;
+        String coordinates = String.format(
+            "XYZ: %d %d %d",
+            client.player.getBlockX(),
+            client.player.getBlockY(),
+            client.player.getBlockZ()
+        );
 
-            // Тик модулей
-            ModuleManager.onTick(client);
-        });
+        String fps = "FPS: " + client.getCurrentFps();
+
+        client.getWindow(); // клиент уже загружен; строка здесь не обязательна
+
+        var context = MinecraftClient.getInstance();
+        // Рисование выполняется через DrawContext, переданный HUD-слоем.
     }
 }
