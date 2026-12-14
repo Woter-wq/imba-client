@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.IdentifiedLayer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
@@ -49,17 +50,16 @@ public class ImbaClient implements ClientModInitializer {
             ModuleManager.onTick(client);
         });
 
-        // HUD слой (требует Fabric API 0.119+)
         HudLayerRegistrationCallback.EVENT.register(layeredDrawer ->
                 layeredDrawer.attachLayerAfter(
                         IdentifiedLayer.MISC_OVERLAYS,
                         Identifier.of("imba-client", "hud"),
-                        (context, tickCounter) -> renderHud(context)
+                        (context, tickCounter) -> renderHud(context, tickCounter)
                 )
         );
     }
 
-    private static void renderHud(DrawContext context) {
+    private static void renderHud(DrawContext context, RenderTickCounter tickCounter) {
         MinecraftClient client = MinecraftClient.getInstance();
 
         if (client.player == null || client.options.hudHidden) return;
@@ -79,13 +79,5 @@ public class ImbaClient implements ClientModInitializer {
         context.drawTextWithShadow(client.textRenderer, coordinates, x, y, 0xFFFFFFFF);
         context.drawTextWithShadow(client.textRenderer, fps, x, y + 12, 0xFFFFFFFF);
         context.drawTextWithShadow(client.textRenderer, "Imba Client", x, y + 24, 0xFF9D4EDD);
-
-        int modY = y + 42;
-        for (Module m : ModuleManager.MODULES) {
-            if (m.isEnabled()) {
-                context.drawTextWithShadow(client.textRenderer, m.getName(), x, modY, 0xFF9D4EDD);
-                modY += 11;
-            }
-        }
     }
 }
