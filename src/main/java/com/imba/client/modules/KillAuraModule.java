@@ -6,6 +6,8 @@ import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
+
 import java.util.Comparator;
 import java.util.Optional;
 import java.util.Random;
@@ -15,16 +17,14 @@ public class KillAuraModule extends Module {
     public static AbstractClientPlayerEntity currentTarget = null;
     
     public boolean showSettings = false;
-
-    // Настройки прицеливания
     public AimPoint aimPoint = AimPoint.BODY;
     public enum AimPoint { HEAD, BODY, FEET }
 
-    // ДВА РЕЖИМА РОТАЦИИ
     public RotationMode rotationMode = RotationMode.SMOOTH;
     public enum RotationMode { SMOOTH, LEGIT }
     
     private final Random random = new Random();
+    private long lastAttackTime = 0; // Для рандомизации задержки
     
     public KillAuraModule() { super("KillAura"); }
 
@@ -62,25 +62,27 @@ public class KillAuraModule extends Module {
         }
         currentTarget = targetOpt.get();
 
-        // 2. Атака срабатывает ТОЛЬКО когда готов кулдаун удара
+        // 2. Проверка линии видимости (Raytrace) - аура не будет бить сквозь стены
+        if (!mc.player.canSee(currentTarget)) return;
+
+        // 3. Рандомизация задержки удара (имитация человеческого CPS)
+        long currentTime = System.currentTimeMillis();
+        long delay = 50 + random.nextInt(100); // Задержка от 50 до 150 мс
+        if (currentTime - lastAttackTime < delay) return;
+
+        // 4. Атака
         if (mc.player.getAttackCooldownProgress(0.5f) >= 1.0f) {
-            
-            // Получаем 3D-хитбокс цели
             Box box = currentTarget.getBoundingBox();
             
-            // Выбираем случайную точку внутри хитбокса
+            // Выбираем точку внутри хитбокса
             double targetX = box.minX + (box.maxX - box.minX) * random.nextDouble();
             double targetY = box.minY + (box.maxY - box.minY) * random.nextDouble();
             double targetZ = box.minZ + (box.maxZ - box.minZ) * random.nextDouble();
 
-            // Корректировка по AimPoint
-            if (aimPoint == AimPoint.HEAD) {
-                targetY = box.maxY - 0.1; 
-            } else if (aimPoint == AimPoint.FEET) {
-                targetY = box.minY + 0.1; 
-            }
+            if (aimPoint == AimPoint.HEAD) targetY = box.maxY - 0.1;
+            else if (aimPoint == AimPoint.FEET) targetY = box.minY + 0.1;
 
-            // Считаем углы до выбранной точки
+            // Расчет углов
             double dx = targetX - mc.player.getX();
             double dy = targetY - mc.player.getEyeY();
             double dz = targetZ - mc.player.getZ();
@@ -89,32 +91,44 @@ public class KillAuraModule extends Module {
             float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0f);
             float targetPitch = (float) -Math.toDegrees(Math.atan2(dy, horiz));
 
-            // 3. ПРИМЕНЯЕМ РОТАЦИИ
+            // 5. Применение ротации с GCD-фиксом (округление до 0.15°)
+            float finalYaw, finalPitch;
             if (rotationMode == RotationMode.LEGIT) {
-                // LEGIT: Имитация человеческой руки (разброс больше, иногда мажет, но попадает в хитбокс)
-                targetYaw += (random.nextFloat() - 0.5f) * 5.0f;
-                targetPitch += (random.nextFloat() - 0.5f) * 5.0f;
+                // LEGIT: сильный разброс для имитации руки
+                targetYaw += (random.nextFloat() - 0.5f) * 6.0f;
+                targetPitch += (random.nextFloat() - 0.5f) * 6.0f;
+                finalYaw = roundToGCD(targetYaw);
+                finalPitch = roundToGCD(targetPitch);
             } else {
-                // SMOOTH: Идеально точный удар с минимальным разбросом
-                targetYaw += (random.nextFloat() - 0.5f) * 0.5f;
-                targetPitch += (random.nextFloat() - 0.5f) * 0.5f;
+                // SMOOTH: минимальный разброс
+                targetYaw += (random.nextFloat() - 0.5f) * 1.0f;
+                targetPitch += (random.nextFloat() - 0.5f) * 1.0f;
+                finalYaw = roundToGCD(targetYaw);
+                finalPitch = roundToGCD(targetPitch);
             }
 
-            // Запоминаем твой настоящий взгляд
+            // Запоминаем оригинальный взгляд
             float originalYaw = mc.player.getYaw();
             float originalPitch = mc.player.getPitch();
 
-            // 4. Отправляем СЕРВЕРУ пакет, что мы смотрим на цель (ТВОЯ КАМЕРА СТОИТ НА МЕСТЕ!)
+            // Отправляем пакет с поворотом (камера игрока не двигается)
             mc.getNetworkHandler().sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(
-                    targetYaw, targetPitch, mc.player.isOnGround(), mc.player.horizontalCollision));
+                    finalYaw, finalPitch, mc.player.isOnGround(), mc.player.horizontalCollision));
 
-            // 5. Бьем
+            // Наносим удар
             mc.interactionManager.attackEntity(mc.player, currentTarget);
             mc.player.swingHand(Hand.MAIN_HAND);
+            lastAttackTime = currentTime; // Обновляем время последнего удара
 
-            // 6. Мгновенно возвращаем серверу твой взгляд, чтобы не было зависаний прицела
+            // Мгновенно возвращаем серверу оригинальный взгляд
             mc.getNetworkHandler().sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(
                     originalYaw, originalPitch, mc.player.isOnGround(), mc.player.horizontalCollision));
         }
+    }
+
+    // Вспомогательный метод: округление угла до шага сетки (0.15°)
+    private float roundToGCD(float angle) {
+        float gcd = 0.15f;
+        return Math.round(angle / gcd) * gcd;
     }
 }
