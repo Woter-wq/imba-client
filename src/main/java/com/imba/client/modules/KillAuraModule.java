@@ -7,6 +7,10 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.AxeItem;
 import net.minecraft.item.SwordItem;
 import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.BlockShapeType;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
@@ -17,7 +21,7 @@ import java.util.Random;
 public class KillAuraModule extends Module {
     // --- Настройки ---
     public boolean showSettings = false;
-    public double range = 3.0;               // ← НЕ поднимай выше 3.0 на FunTime/DexLand
+    public double range = 3.0;
     public boolean onlyCrits = false;
     public boolean smartCrits = true;
     public boolean onlyWeapon = false;
@@ -36,14 +40,14 @@ public class KillAuraModule extends Module {
     private float lastPitch = 0f;
     private boolean hasLastRotation = false;
 
-    // ── Кулдаун атаки (тики) — отсекает пакетный спам ──────────
+    // ── Кулдаун атаки (тики) ────────────────────────────────────
     private int attackCooldown;
-    private static final int COOLDOWN_TICKS = 6;      // FunTime/DexLand: 6–8, не 0–2
-    private static final int POST_ATTACK_DELAY = 2;   // пауза после удара (HolyWorld)
+    private static final int COOLDOWN_TICKS = 6;
+    private static final int POST_ATTACK_DELAY = 2;
 
-    // ── Счётчики для нерегулярного ритма (SpookyTime) ──────────
+    // ── Нерегулярный ритм (SpookyTime) ──────────────────────────
     private int tickCounter = 0;
-    private int nextAttackAt = 6 + random.nextInt(4); // первый удар — через 6–9 тиков
+    private int nextAttackAt = 6 + random.nextInt(4);
 
     public KillAuraModule() { super("LegitAura"); }
 
@@ -65,14 +69,14 @@ public class KillAuraModule extends Module {
         if (mc.player == null || mc.world == null || mc.currentScreen != null) return;
         if (mc.player.getAttackCooldownProgress(0.5f) < 1.0f) return;
 
-        // ── 1. Тиковый кулдаун (FunTime/DexLand — главный детект) ──
+        // 1. Тиковый кулдаун (FunTime/DexLand)
         if (attackCooldown > 0) { attackCooldown--; return; }
 
-        // ── 2. Нерегулярный ритм (SpookyTime — детектит ровный интервал) ──
+        // 2. Нерегулярный ритм (SpookyTime)
         tickCounter++;
         if (tickCounter < nextAttackAt) return;
         tickCounter = 0;
-        nextAttackAt = 6 + random.nextInt(4); // следующий удар — через 6–9 тиков
+        nextAttackAt = 6 + random.nextInt(4);
 
         if (onlyWeapon && !(mc.player.getMainHandStack().getItem() instanceof SwordItem
                 || mc.player.getMainHandStack().getItem() instanceof AxeItem)) {
@@ -80,7 +84,7 @@ public class KillAuraModule extends Module {
             return;
         }
 
-        // ── 3. Фиксация цели (HolyWorld — детектит перескок между тиками) ──
+        // 3. Фиксация цели (HolyWorld)
         if (currentTarget == null || !isValidTarget(mc, currentTarget)) {
             currentTarget = findBestTarget(mc);
         } else if (!isValidTarget(mc, currentTarget)) {
@@ -103,10 +107,10 @@ public class KillAuraModule extends Module {
         float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0f);
         float targetPitch = (float) -Math.toDegrees(Math.atan2(dy, horiz));
 
-        // ── 4. FOV-фильтр жёстче (DexLand — детектит доворот >60°) ──
+        // 4. FOV-фильтр 60° (DexLand)
         float yawDiff = MathHelper.wrapDegrees(targetYaw - mc.player.getYaw());
         float pitchDiff = targetPitch - mc.player.getPitch();
-        if (Math.abs(yawDiff) > 60.0f) return;   // было 90 — на DexLand палится
+        if (Math.abs(yawDiff) > 60.0f) return;
 
         if (!hasLastRotation) {
             lastYaw = mc.player.getYaw();
@@ -114,29 +118,28 @@ public class KillAuraModule extends Module {
             hasLastRotation = true;
         }
 
-        // ── 5. Шаги поворота — медленнее (FunTime/HolyWorld) ──
-        float maxYawStep = (rotationMode == RotationMode.SMOOTH) ? 12.0f : 6.0f;   // было 18/10
-        float maxPitchStep = (rotationMode == RotationMode.SMOOTH) ? 8.0f : 4.0f;  // было 12/6
+        // 5. Медленные шаги поворота (FunTime/HolyWorld)
+        float maxYawStep = (rotationMode == RotationMode.SMOOTH) ? 12.0f : 6.0f;
+        float maxPitchStep = (rotationMode == RotationMode.SMOOTH) ? 8.0f : 4.0f;
 
-        // GCD-фикс — твой, без изменений
         float fixedYaw = applyGCD(yawDiff);
         float fixedPitch = applyGCD(pitchDiff);
 
         lastYaw += MathHelper.clamp(fixedYaw, -maxYawStep, maxYawStep);
         lastPitch += MathHelper.clamp(fixedPitch, -maxPitchStep, maxPitchStep);
 
-        // ── 6. Микро-шум — оставлен, но амплитуда 0.15 (не 0.25) ──
+        // 6. Микро-шум 0.15 (SpookyTime)
         mc.player.setYaw(lastYaw + (random.nextFloat() - 0.5f) * 0.15f);
         mc.player.setPitch(lastPitch + (random.nextFloat() - 0.5f) * 0.15f);
 
-        // ── 7. Проверка видимости сквозь стены (все античиты) ──
+        // 7. Проверка видимости сквозь стены (все античиты)
         if (!canSeeTarget(mc, mc.player, currentTarget)) return;
 
         // Рейтрейс по хитбоксу
         Vec3d lookVec = mc.player.getRotationVec(1.0F);
         boolean rayHits = box.raycast(eyePos, eyePos.add(lookVec.multiply(range))).isPresent();
 
-        // ── 8. Порог удара — уже (HolyWorld — детектит удар при 8°) ──
+        // 8. Порог удара 5° (HolyWorld)
         if (rayHits && Math.abs(yawDiff) <= 5.0f && Math.abs(pitchDiff) <= 5.0f) {
             boolean isCrit = mc.player.fallDistance > 0.0F
                     && !mc.player.isOnGround()
@@ -150,7 +153,7 @@ public class KillAuraModule extends Module {
             if (canHit) {
                 mc.interactionManager.attackEntity(mc.player, currentTarget);
                 mc.player.swingHand(Hand.MAIN_HAND);
-                attackCooldown = COOLDOWN_TICKS + POST_ATTACK_DELAY; // 6+2 = 8 тиков
+                attackCooldown = COOLDOWN_TICKS + POST_ATTACK_DELAY;
             }
         }
     }
@@ -169,18 +172,30 @@ public class KillAuraModule extends Module {
         }).stream().min(Comparator.comparingDouble(mc.player::squaredDistanceTo)).orElse(null);
     }
 
-    // ── Единая проверка «жива и в радиусе» ──────────────────────
     private boolean isValidTarget(MinecraftClient mc, LivingEntity e) {
         if (e == mc.player || e.isDead() || e.getHealth() <= 0 || e.isRemoved()) return false;
         return mc.player.distanceTo(e) <= range;
     }
 
     // ── Рейкаст от глаз до центра хитбокса (отсекает стены) ────
+    // Работает на 1.21.x без HitContext (которого в твоей версии нет)
     private boolean canSeeTarget(MinecraftClient mc, PlayerEntity from, LivingEntity to) {
         Vec3d eye = from.getEyePos();
         Vec3d end = to.getBoundingBox().getCenter();
-        // Если между глазом и центром цели есть блок — не бьём
-        return mc.world.raycast(new net.minecraft.util.hit.HitContext(eye, end, net.minecraft.util.hit.HitResult.Type.BLOCK)).getType() == net.minecraft.util.hit.HitResult.Type.MISS;
+
+        BlockHitResult bhr = mc.world.raycastBlock(
+                eye, end, to.getBlockPos(), BlockShapeType.Companion.getOUTLINE(), HitResult.Type.BLOCK
+        );
+        if (bhr.getType() == HitResult.Type.BLOCK) {
+            Vec3d hitPos = bhr.getPos();
+            if (hitPos.squaredDistanceTo(eye) < end.squaredDistanceTo(eye)) {
+                return false;
+            }
+        }
+
+        Box box = to.getBoundingBox();
+        Vec3d lookVec = from.getRotationVec(1.0F);
+        return box.raycast(eye, eye.add(lookVec.multiply(range))).isPresent();
     }
 
     private float applyGCD(float delta) {
@@ -189,4 +204,4 @@ public class KillAuraModule extends Module {
         float gcd = f * f * f * 1.2f;
         return delta - (delta % gcd);
     }
-            }
+}
