@@ -15,23 +15,26 @@ import java.util.Comparator;
 import java.util.Random;
 
 public class KillAuraModule extends Module {
-    // --- Настройки для GUI ---
+    // --- Настройки ---
     public boolean showSettings = false;
     public double range = 3.0;
     public boolean onlyCrits = false;
     public boolean smartCrits = true;
     public boolean onlyWeapon = false;
 
-    // Две скорости доворота (Smooth / Legit)
     public enum RotationMode { SMOOTH, LEGIT }
     public RotationMode rotationMode = RotationMode.LEGIT; // По умолчанию легитный
 
-    // Цели (PLAYERS / MOBS / ALL)
     public enum TargetType { PLAYERS, MOBS, ALL }
     public TargetType targetType = TargetType.PLAYERS;
 
     public static LivingEntity currentTarget = null;
     private final Random random = new Random();
+
+    // --- Переменные для плавного поворота (как в ThunderHack/LiquidBounce) ---
+    private float lastYaw = 0f;
+    private float lastPitch = 0f;
+    private boolean hasLastRotation = false;
 
     public KillAuraModule() { super("LegitAura"); }
 
@@ -51,26 +54,21 @@ public class KillAuraModule extends Module {
     @Override
     public void onTick(MinecraftClient mc) {
         if (mc.player == null || mc.world == null || mc.currentScreen != null) return;
-
-        // 1. Кулдаун атаки (1.9+)
         if (mc.player.getAttackCooldownProgress(0.5f) < 1.0f) return;
 
-        // 2. Проверка оружия
         if (onlyWeapon && !(mc.player.getMainHandStack().getItem() instanceof SwordItem
                 || mc.player.getMainHandStack().getItem() instanceof AxeItem)) {
             return;
         }
 
-        // 3. Липкая цель
         if (currentTarget == null || !currentTarget.isAlive()
                 || mc.player.distanceTo(currentTarget) > range
                 || currentTarget.isRemoved()) {
             currentTarget = findBestTarget(mc);
         }
-
         if (currentTarget == null) return;
 
-        // 4. Умный хитбокс
+        // Умный хитбокс
         Box box = currentTarget.getBoundingBox();
         Vec3d eyePos = mc.player.getEyePos();
         double targetX = MathHelper.clamp(eyePos.x, box.minX, box.maxX);
@@ -85,29 +83,37 @@ public class KillAuraModule extends Module {
         float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0f);
         float targetPitch = (float) -Math.toDegrees(Math.atan2(dy, horiz));
 
-        // 5. Плавный физический доворот камеры (LEGIT)
+        // FOV-фильтр (как в ThunderHack): не бьём, если цель слишком далеко от прицела
         float yawDiff = MathHelper.wrapDegrees(targetYaw - mc.player.getYaw());
         float pitchDiff = targetPitch - mc.player.getPitch();
+        if (Math.abs(yawDiff) > 90.0f) return;
 
-        // Скорость доворота: SMOOTH быстрее, LEGIT медленнее и человечнее
+        if (!hasLastRotation) {
+            lastYaw = mc.player.getYaw();
+            lastPitch = mc.player.getPitch();
+            hasLastRotation = true;
+        }
+
+        // Плавный пошаговый доворот с ускорением (yaw/pitch stepping)
         float maxYawStep = (rotationMode == RotationMode.SMOOTH) ? 18.0f : 10.0f;
         float maxPitchStep = (rotationMode == RotationMode.SMOOTH) ? 12.0f : 6.0f;
 
+        // Применяем GCD-фикс (кратность шагу мыши)
         float fixedYaw = applyGCD(yawDiff);
         float fixedPitch = applyGCD(pitchDiff);
 
-        mc.player.setYaw(mc.player.getYaw() + MathHelper.clamp(fixedYaw, -maxYawStep, maxYawStep));
-        mc.player.setPitch(mc.player.getPitch() + MathHelper.clamp(fixedPitch, -maxPitchStep, maxPitchStep));
+        // Плавно двигаем "серверную" голову
+        lastYaw += MathHelper.clamp(fixedYaw, -maxYawStep, maxYawStep);
+        lastPitch += MathHelper.clamp(fixedPitch, -maxPitchStep, maxPitchStep);
 
-        // Микро-шум (имитация дрожи руки)
-        mc.player.setYaw(mc.player.getYaw() + (random.nextFloat() - 0.5f) * 0.25f);
-        mc.player.setPitch(mc.player.getPitch() + (random.nextFloat() - 0.5f) * 0.25f);
+        // Микро-шум (дрожание руки)
+        mc.player.setYaw(lastYaw + (random.nextFloat() - 0.5f) * 0.25f);
+        mc.player.setPitch(lastPitch + (random.nextFloat() - 0.5f) * 0.25f);
 
-        // 6. Проверка рейтрейса (прицел должен реально попадать в хитбокс)
+        // Рейтрейс: бьём, только если прицел реально на хитбоксе
         Vec3d lookVec = mc.player.getRotationVec(1.0F);
         boolean rayHits = box.raycast(eyePos, eyePos.add(lookVec.multiply(range))).isPresent();
 
-        // 7. Удар
         if (rayHits && Math.abs(yawDiff) <= 8.0f && Math.abs(pitchDiff) <= 8.0f) {
             boolean isCrit = mc.player.fallDistance > 0.0F
                     && !mc.player.isOnGround()
