@@ -31,24 +31,41 @@ public class ImbaClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.world == null) return;
 
-            // 1. Стандартная кнопка Minecraft
+            // 1. Стандартная кнопка Minecraft (работает для обычных клавиш,
+            //    для Right Shift — почти никогда; оставлен, не мешает)
             while (openMenuKey.wasPressed()) {
                 if (client.currentScreen == null) {
                     client.setScreen(new ImbaMenuScreen());
                 }
             }
 
-            // 2. Прямая проверка Right Shift (для PojavLauncher)
+            // 2. Прямая проверка Right Shift (основной путь)
+            boolean shiftDown = false;
             if (client.getWindow() != null) {
-                boolean shiftDown = GLFW.glfwGetKey(
+                shiftDown = GLFW.glfwGetKey(
                         client.getWindow().getHandle(),
                         GLFW.GLFW_KEY_RIGHT_SHIFT
                 ) == GLFW.GLFW_PRESS;
+            }
+            // Сбрасываем ВСЕГДА, даже если окна нет — иначе флаг залипнет навсегда
+            if (!shiftDown) {
+                shiftWasDown = false;
+            }
+            if (shiftDown && !shiftWasDown && client.currentScreen == null) {
+                client.setScreen(new ImbaMenuScreen());
+            }
+            shiftWasDown = shiftDown;
 
-                if (shiftDown && !shiftWasDown && client.currentScreen == null) {
+            // 3. Fallback: Left Shift тоже открывает (для PojavLauncher,
+            //    где Right Shift не приходит как press-событие)
+            if (client.getWindow() != null) {
+                boolean leftShift = GLFW.glfwGetKey(
+                        client.getWindow().getHandle(),
+                        GLFW.GLFW_KEY_LEFT_SHIFT
+                ) == GLFW.GLFW_PRESS;
+                if (leftShift && !shiftWasDown && client.currentScreen == null) {
                     client.setScreen(new ImbaMenuScreen());
                 }
-                shiftWasDown = shiftDown;
             }
 
             ModuleManager.onTick(client);
