@@ -29,6 +29,16 @@ public class ImbaClient implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null || client.world == null) return;
+
+            // 1. Стандартная кнопка Minecraft
+            while (openMenuKey.wasPressed()) {
+                if (client.currentScreen == null) {
+                    client.setScreen(new ImbaMenuScreen());
+                }
+            }
+
+            // 2. Прямая проверка Right Shift (для PojavLauncher)
             if (client.getWindow() != null) {
                 boolean shiftDown = GLFW.glfwGetKey(
                         client.getWindow().getHandle(),
@@ -41,15 +51,10 @@ public class ImbaClient implements ClientModInitializer {
                 shiftWasDown = shiftDown;
             }
 
-            while (openMenuKey.wasPressed()) {
-                if (client.currentScreen == null) {
-                    client.setScreen(new ImbaMenuScreen());
-                }
-            }
-
             ModuleManager.onTick(client);
         });
 
+        // HUD (XYZ, FPS, Imba Client, активные модули)
         HudLayerRegistrationCallback.EVENT.register(layeredDrawer ->
                 layeredDrawer.attachLayerAfter(
                         IdentifiedLayer.MISC_OVERLAYS,
@@ -79,5 +84,13 @@ public class ImbaClient implements ClientModInitializer {
         context.drawTextWithShadow(client.textRenderer, coordinates, x, y, 0xFFFFFFFF);
         context.drawTextWithShadow(client.textRenderer, fps, x, y + 12, 0xFFFFFFFF);
         context.drawTextWithShadow(client.textRenderer, "Imba Client", x, y + 24, 0xFF9D4EDD);
+
+        int modY = y + 42;
+        for (Module m : ModuleManager.MODULES) {
+            if (m.isEnabled()) {
+                context.drawTextWithShadow(client.textRenderer, m.getName(), x, modY, 0xFF9D4EDD);
+                modY += 11;
+            }
+        }
     }
 }
