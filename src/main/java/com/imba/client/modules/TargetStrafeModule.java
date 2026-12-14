@@ -2,7 +2,7 @@ package com.imba.client.modules;
 
 import com.imba.client.Module;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.entity.LivingEntity; // Изменили импорт
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
@@ -15,7 +15,9 @@ public class TargetStrafeModule extends Module {
     public void onTick(MinecraftClient mc) {
         if (mc.player == null || mc.world == null) return;
         
-        AbstractClientPlayerEntity target = KillAuraModule.currentTarget;
+        // Изменили тип на LivingEntity, так как КиллАура теперь берет в цель любых сущностей
+        LivingEntity target = KillAuraModule.currentTarget;
+        
         if (target == null || !target.isAlive() || mc.player.distanceTo(target) > 4.5) return;
 
         Vec3d toPlayer = mc.player.getPos().subtract(target.getPos()).normalize();
