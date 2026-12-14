@@ -13,10 +13,9 @@ public class ImbaMenuScreen extends Screen {
     private boolean isDragging = false;
     private int dragOffsetX, dragOffsetY;
 
-    // НОВОЕ: Переменная для прокрутки списка модулей
     private float scrollOffset = 0;
     private int maxScroll = 0;
-    private final int listHeight = 220; // Высота видимой области для модулей
+    private final int listHeight = 220;
 
     private int currentTab = 0; 
     private final String[] tabNames = {"Combat", "Movement", "Visual", "Misc", "Render", "Config"};
@@ -42,16 +41,11 @@ public class ImbaMenuScreen extends Screen {
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, this.width, this.height, 0x80000000); 
 
-        // Основное окно и левая панель
         drawRoundedRect(ctx, guiX, guiY, guiWidth, guiHeight, bgColor);
         drawRoundedRect(ctx, guiX, guiY, 105, guiHeight, sidebarColor);
 
-        // Логотип и версии
         drawCleanText(ctx, "IMBA", guiX + 15, guiY + 15, accentColor, 1.2f);
-        drawRoundedRect(ctx, guiX + 125, guiY + 12, 40, 14, cardColor);
-        drawCleanText(ctx, "0.10.2", guiX + 132, guiY + 16, grayText, 0.7f);
         
-        // Профиль
         int avX = guiX + 30, avY = guiY + 45;
         drawRoundedRect(ctx, avX, avY, 45, 45, 0xFF2A1B3D);
         drawRoundedRect(ctx, avX + 15, avY + 10, 15, 15, grayText); 
@@ -60,7 +54,6 @@ public class ImbaMenuScreen extends Screen {
         drawRoundedRect(ctx, guiX + 15, guiY + 110, 75, 6, 0xFF2A1B3D);
         drawRoundedRect(ctx, guiX + 15, guiY + 110, 30, 6, accentColor);
 
-        // Вкладки
         int catY = guiY + 135;
         for (int i = 0; i < tabNames.length; i++) {
             int tabY = catY + (i * 22); 
@@ -74,7 +67,6 @@ public class ImbaMenuScreen extends Screen {
             }
         }
 
-        // ================= МОДУЛИ (С ПРОКРУТКОЙ) =================
         if (currentTab == 0) { 
             if (ModuleManager.MODULES.isEmpty()) return;
 
@@ -82,7 +74,6 @@ public class ImbaMenuScreen extends Screen {
             int listY = guiY + 35;
             int listWidth = 355;
 
-            // Включаем обрезку (Scissor), чтобы модули не вылезали за пределы окна
             ctx.enableScissor(listX, listY, listX + listWidth, listY + listHeight);
 
             int renderY = listY + (int)scrollOffset;
@@ -91,81 +82,53 @@ public class ImbaMenuScreen extends Screen {
             for (int i = 0; i < ModuleManager.MODULES.size(); i++) {
                 Module m = ModuleManager.MODULES.get(i);
                 
-                // Карточка модуля
                 drawRoundedRect(ctx, listX, renderY, listWidth - 10, 26, cardColor);
                 drawCleanText(ctx, m.getName(), listX + 10, renderY + 9, textColor, 0.9f);
                 drawToggle(ctx, m, listX + listWidth - 40, renderY + 8);
 
                 totalContentHeight += 32;
 
-                // Если это KillAura и открыты настройки (ПКМ)
                 if (m instanceof KillAuraModule aura && aura.showSettings) {
                     renderY += 30;
-                    totalContentHeight += 50;
+                    totalContentHeight += 75;
                     
-                    drawRoundedRect(ctx, listX, renderY - 4, listWidth - 10, 50, 0xFF130C1C);
+                    drawRoundedRect(ctx, listX, renderY - 4, listWidth - 10, 75, 0xFF130C1C);
                     
-                    // Range
-                    drawCleanText(ctx, "Range: 3.0", listX + 10, renderY + 5, grayText, 0.7f);
-                    drawRoundedRect(ctx, listX + 75, renderY + 8, 100, 4, 0xFF2A1B3D);
-                    drawRoundedRect(ctx, listX + 75, renderY + 8, 50, 4, accentColor);
-                    
-                    // Rotation
-                    drawCleanText(ctx, "Rotation", listX + 200, renderY + 5, grayText, 0.7f);
-                    drawRoundedRect(ctx, listX + 250, renderY + 2, 80, 14, cardColor);
-                    drawCleanText(ctx, aura.getRotationName(), listX + 260, renderY + 5, accentColor, 0.7f);
+                    // Range & Rotation
+                    drawCleanText(ctx, "Range: " + aura.range, listX + 10, renderY + 5, grayText, 0.7f);
+                    drawCleanText(ctx, "Rot", listX + 180, renderY + 5, grayText, 0.7f);
+                    drawRoundedRect(ctx, listX + 210, renderY + 2, 80, 14, cardColor);
+                    drawCleanText(ctx, aura.getRotationName(), listX + 220, renderY + 5, accentColor, 0.7f);
 
-                    // Aim
-                    drawCleanText(ctx, "Aim", listX + 200, renderY + 25, grayText, 0.7f);
-                    drawRoundedRect(ctx, listX + 250, renderY + 22, 80, 14, cardColor);
-                    drawCleanText(ctx, aura.getAimPointName(), listX + 260, renderY + 25, accentColor, 0.7f);
+                    // Target & Weapon
+                    drawCleanText(ctx, "Target", listX + 10, renderY + 25, grayText, 0.7f);
+                    drawRoundedRect(ctx, listX + 50, renderY + 22, 80, 14, cardColor);
+                    drawCleanText(ctx, aura.getTargetName(), listX + 60, renderY + 25, accentColor, 0.7f);
 
-                    renderY += 50;
+                    drawCleanText(ctx, "Only Weapon", listX + 180, renderY + 25, aura.onlyWeapon ? accentColor : grayText, 0.7f);
+                    
+                    // Crits
+                    drawCleanText(ctx, "Crits", listX + 10, renderY + 45, aura.onlyCrits ? accentColor : grayText, 0.7f);
+                    drawCleanText(ctx, "Smart Crits", listX + 180, renderY + 45, aura.smartCrits ? accentColor : grayText, 0.7f);
+
+                    renderY += 75;
                 }
                 renderY += 32;
             }
 
-            // Выключаем обрезку
             ctx.disableScissor();
-
-            // Рассчитываем максимальный скролл
             maxScroll = Math.max(0, totalContentHeight - listHeight + 10);
 
-            // Отрисовка скроллбара (ползунка)
             if (maxScroll > 0) {
                 int scrollBarX = listX + listWidth - 6;
-                int scrollBarHeight = listHeight;
-                int thumbHeight = (int) (((float)listHeight / totalContentHeight) * scrollBarHeight);
-                int thumbY = listY + (int) (((float)-scrollOffset / totalContentHeight) * scrollBarHeight);
-
-                // Фон скроллбара
-                drawRoundedRect(ctx, scrollBarX, listY, 4, scrollBarHeight, 0xFF1A1329);
-                // Бегунок
+                int thumbHeight = (int) (((float)listHeight / totalContentHeight) * listHeight);
+                int thumbY = listY + (int) (((float)-scrollOffset / totalContentHeight) * listHeight);
+                drawRoundedRect(ctx, scrollBarX, listY, 4, listHeight, 0xFF1A1329);
                 drawRoundedRect(ctx, scrollBarX, thumbY, 4, Math.max(10, thumbHeight), accentColor);
             }
         } else {
             drawCleanText(ctx, "No modules in this category yet.", guiX + 130, guiY + 50, grayText, 0.9f);
         }
-    }
-
-    // === НОВОЕ: Обработка прокрутки колесиком мыши (или свайпом в Pojav) ===
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        // Прокручиваем только если курсор находится в зоне модулей
-        int listX = guiX + 115;
-        int listY = guiY + 35;
-        int listWidth = 355;
-
-        if (mouseX >= listX && mouseX <= listX + listWidth && mouseY >= listY && mouseY <= listY + listHeight) {
-            scrollOffset += (float) (verticalAmount * 25); // Скорость прокрутки
-            
-            // Ограничиваем прокрутку, чтобы не улететь за края
-            if (scrollOffset > 0) scrollOffset = 0;
-            if (scrollOffset < -maxScroll) scrollOffset = -maxScroll;
-            
-            return true;
-        }
-        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     private void drawCleanText(DrawContext ctx, String text, int x, int y, int color, float scale) {
@@ -193,6 +156,21 @@ public class ImbaMenuScreen extends Screen {
     }
 
     @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        int listX = guiX + 115;
+        int listY = guiY + 35;
+        int listWidth = 355;
+
+        if (mouseX >= listX && mouseX <= listX + listWidth && mouseY >= listY && mouseY <= listY + listHeight) {
+            scrollOffset += (float) (verticalAmount * 25);
+            if (scrollOffset > 0) scrollOffset = 0;
+            if (scrollOffset < -maxScroll) scrollOffset = -maxScroll;
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) { 
             if (mouseX >= guiX && mouseX <= guiX + guiWidth && mouseY >= guiY && mouseY <= guiY + 30) {
@@ -207,7 +185,7 @@ public class ImbaMenuScreen extends Screen {
                 int tabY = catY + (i * 22);
                 if (mouseX >= guiX + 10 && mouseX <= guiX + 95 && mouseY >= tabY && mouseY <= tabY + 20) {
                     currentTab = i;
-                    scrollOffset = 0; // Сбрасываем прокрутку при смене вкладки
+                    scrollOffset = 0;
                     return true;
                 }
             }
@@ -225,19 +203,29 @@ public class ImbaMenuScreen extends Screen {
                         return true;
                     }
 
-                    if (m instanceof KillAuraModule aura) {
+                    if (m instanceof KillAuraModule aura && aura.showSettings) {
                         renderY += 30;
-                        if (aura.showSettings) {
-                            if (mouseX >= listX + 250 && mouseX <= listX + 330 && mouseY >= renderY + 2 && mouseY <= renderY + 16) {
-                                aura.cycleRotation();
-                                return true;
-                            }
-                            if (mouseX >= listX + 250 && mouseX <= listX + 330 && mouseY >= renderY + 22 && mouseY <= renderY + 36) {
-                                aura.cycleAimPoint();
-                                return true;
-                            }
-                            renderY += 50;
+                        // Rotation
+                        if (mouseX >= listX + 210 && mouseX <= listX + 290 && mouseY >= renderY + 2 && mouseY <= renderY + 16) {
+                            aura.cycleRotation(); return true;
                         }
+                        // Target
+                        if (mouseX >= listX + 50 && mouseX <= listX + 130 && mouseY >= renderY + 22 && mouseY <= renderY + 36) {
+                            aura.cycleTarget(); return true;
+                        }
+                        // Only Weapon
+                        if (mouseX >= listX + 180 && mouseX <= listX + 290 && mouseY >= renderY + 22 && mouseY <= renderY + 36) {
+                            aura.onlyWeapon = !aura.onlyWeapon; return true;
+                        }
+                        // Only Crits
+                        if (mouseX >= listX + 10 && mouseX <= listX + 60 && mouseY >= renderY + 42 && mouseY <= renderY + 56) {
+                            aura.onlyCrits = !aura.onlyCrits; return true;
+                        }
+                        // Smart Crits
+                        if (mouseX >= listX + 180 && mouseX <= listX + 260 && mouseY >= renderY + 42 && mouseY <= renderY + 56) {
+                            aura.smartCrits = !aura.smartCrits; return true;
+                        }
+                        renderY += 75;
                     }
                     renderY += 32;
                 }
@@ -252,14 +240,13 @@ public class ImbaMenuScreen extends Screen {
                 
                 for (int i = 0; i < ModuleManager.MODULES.size(); i++) {
                     Module m = ModuleManager.MODULES.get(i);
-                    
                     if (m instanceof KillAuraModule aura) {
                         if (mouseX >= listX && mouseX <= listX + 345 && mouseY >= renderY && mouseY <= renderY + 26) {
                             aura.showSettings = !aura.showSettings; 
                             return true;
                         }
                         renderY += 30;
-                        if (aura.showSettings) renderY += 50;
+                        if (aura.showSettings) renderY += 75;
                     }
                     renderY += 32;
                 }
@@ -286,4 +273,4 @@ public class ImbaMenuScreen extends Screen {
 
     @Override
     public boolean shouldPause() { return false; }
-        }
+                              }
