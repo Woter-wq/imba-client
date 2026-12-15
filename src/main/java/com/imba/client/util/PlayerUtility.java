@@ -3,6 +3,7 @@ package com.imba.client.util;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
@@ -27,18 +28,19 @@ public class PlayerUtility {
         return new float[]{yaw, pitch};
     }
 
-    // [THUNDER] замена Managers.PLAYER.checkRtx — RaycastContext, есть в 1.20–1.21.x
-    public static boolean canSee(MinecraftClient mc, ClientPlayerEntity from, LivingEntity to, double range) {
+    // Параметр PlayerEntity (не ClientPlayerEntity) — вызывается и с PlayerEntity, и с ClientPlayerEntity
+    public static boolean canSee(MinecraftClient mc, PlayerEntity from, LivingEntity to, double range) {
         Vec3d eye = from.getEyePos();
         Vec3d end = to.getBoundingBox().getCenter();
 
         RaycastContext context = new RaycastContext(
                 eye, end,
-                net.minecraft.world.RaycastContext.ShapeType.COLLIDER,
-                net.minecraft.world.RaycastContext.FluidHandling.NONE,
+                RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE,
                 from
         );
         BlockHitResult bhr = mc.world.raycast(context);
+
         if (bhr.getType() == HitResult.Type.BLOCK) {
             if (bhr.getPos().squaredDistanceTo(eye) < end.squaredDistanceTo(eye)) return false;
         }
