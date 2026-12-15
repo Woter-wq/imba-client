@@ -31,8 +31,7 @@ public class ImbaClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.world == null) return;
 
-            // 1. Стандартная кнопка Minecraft (работает для обычных клавиш,
-            //    для Right Shift — почти никогда; оставлен, не мешает)
+            // 1. Стандартная кнопка (для обычных клавиш работает; для Right Shift — почти никогда)
             while (openMenuKey.wasPressed()) {
                 if (client.currentScreen == null) {
                     client.setScreen(new ImbaMenuScreen());
@@ -47,7 +46,7 @@ public class ImbaClient implements ClientModInitializer {
                         GLFW.GLFW_KEY_RIGHT_SHIFT
                 ) == GLFW.GLFW_PRESS;
             }
-            // Сбрасываем ВСЕГДА, даже если окна нет — иначе флаг залипнет навсегда
+            // Сброс ВСЕГДА, даже если окна нет — иначе флаг залипает навсегда
             if (!shiftDown) {
                 shiftWasDown = false;
             }
@@ -56,8 +55,7 @@ public class ImbaClient implements ClientModInitializer {
             }
             shiftWasDown = shiftDown;
 
-            // 3. Fallback: Left Shift тоже открывает (для PojavLauncher,
-            //    где Right Shift не приходит как press-событие)
+            // 3. Fallback: Left Shift тоже открывает (PojavLauncher — там Right Shift не приходит)
             if (client.getWindow() != null) {
                 boolean leftShift = GLFW.glfwGetKey(
                         client.getWindow().getHandle(),
