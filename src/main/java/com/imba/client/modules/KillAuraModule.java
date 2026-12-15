@@ -2,7 +2,6 @@ package com.imba.client.modules;
 
 import com.imba.client.Module;
 import com.imba.client.setting.Setting;
-import com.imba.client.setting.SettingGroup;
 import com.imba.client.util.InventoryUtility;
 import com.imba.client.util.PlayerUtility;
 import net.minecraft.client.MinecraftClient;
@@ -10,7 +9,6 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.AxeItem;
 import net.minecraft.item.SwordItem;
-import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -24,13 +22,16 @@ import java.util.Random;
 
 public class KillAuraModule extends Module {
 
-    // ── Настройки (теперь Setting<T>, как в Thunder, п.5) ──
+    // --- Простые boolean-поля (так их читает ImbaMenuScreen) ---
+    public boolean showSettings = false;
+    public boolean onlyWeapon = false;
+    public boolean onlyCrits = false;
+    public boolean smartCrits = true;
+
+    // --- Setting<> только для слайдеров (range / wallRange / fov) ---
     public final Setting<Double> range = new Setting<>("Range", 3.0, 1.0, 6.0);
     public final Setting<Double> wallRange = new Setting<>("ThroughWallsRange", 3.0, 0.0, 6.0);
     public final Setting<Integer> fov = new Setting<>("FOV", 60, 1, 180);
-    public final Setting<Boolean> onlyWeapon = new Setting<>("OnlyWeapon", false);
-    public final Setting<Boolean> smartCrits = new Setting<>("SmartCrit", true);
-    public final Setting<Boolean> onlyCrits = new Setting<>("OnlyCrit", false);
 
     public enum RotationMode { SMOOTH, LEGIT }
     public RotationMode rotationMode = RotationMode.LEGIT;
@@ -44,7 +45,6 @@ public class KillAuraModule extends Module {
     public static LivingEntity currentTarget = null;
     private final Random random = new Random();
 
-    // ── [THUNDER] rotationYaw/rotationPitch + DVD-точка (Aura) ──
     private float rotationYaw = 0f;
     private float rotationPitch = 0f;
     private boolean hasLastRotation = false;
@@ -52,7 +52,7 @@ public class KillAuraModule extends Module {
     private Vec3d rotationPoint = Vec3d.ZERO;
     private Vec3d rotationMotion = Vec3d.ZERO;
     private static final float MIN_MOTION_XZ = 0.003f, MAX_MOTION_XZ = 0.03f;
-    private static final float MIN_MOTION_Y = 0.001f, MAX_MOTION_Y = 0.03f;
+    private static final float MIN_MOTION_Y  = 0.001f, MAX_MOTION_Y  = 0.03f;
 
     private int hitTicks = 0;
     private int trackticks = 0;
@@ -64,7 +64,6 @@ public class KillAuraModule extends Module {
     private int tickCounter = 0;
     private int nextAttackAt = 6 + random.nextInt(4);
 
-    // ── [THUNDER] serverSprint (п.4) ──
     private boolean serverSprint = true;
 
     public KillAuraModule() { super("LegitAura"); }
@@ -75,6 +74,7 @@ public class KillAuraModule extends Module {
     public void cycleRotation() {
         rotationMode = (rotationMode == RotationMode.SMOOTH) ? RotationMode.LEGIT : RotationMode.SMOOTH;
     }
+
     public void cycleTarget() {
         if (targetType == TargetType.PLAYERS) targetType = TargetType.MOBS;
         else if (targetType == TargetType.MOBS) targetType = TargetType.ALL;
@@ -93,8 +93,7 @@ public class KillAuraModule extends Module {
         tickCounter = 0;
         nextAttackAt = 6 + random.nextInt(4);
 
-        // [THUNDER] haveWeapon + switchMethod (silent — п.1 добавлен)
-        if (onlyWeapon.getValue() && !haveWeapon(mc)) {
+        if (onlyWeapon && !haveWeapon(mc)) {
             currentTarget = null;
             return;
         }
@@ -111,7 +110,6 @@ public class KillAuraModule extends Module {
         calcRotations(mc, currentTarget, readyForAttack);
 
         if (readyForAttack) {
-            // [THUNDER] preAttack → attack → postAttack (п.1, п.4 подключены)
             boolean[] state = preAttack(mc);
             mc.interactionManager.attackEntity(mc.player, currentTarget);
             mc.player.swingHand(Hand.MAIN_HAND);
@@ -120,7 +118,6 @@ public class KillAuraModule extends Module {
             hitTicks = getHitTicks();
         }
 
-        // [THUNDER] onSync → setYaw/setPitch(rotationYaw/rotationPitch)
         if (currentTarget != null && rotationMode != RotationMode.SMOOTH) {
             mc.player.setYaw(rotationYaw);
             mc.player.setPitch(rotationPitch);
@@ -131,9 +128,8 @@ public class KillAuraModule extends Module {
         hitTicks--;
     }
 
-    // [THUNDER] haveWeapon + switchMethod (InventoryUtility — п.1)
     private boolean haveWeapon(MinecraftClient mc) {
-        if (!onlyWeapon.getValue()) return true;
+        if (!onlyWeapon) return true;
         return InventoryUtility.getSwordHotBar(mc).found() || InventoryUtility.getAxeHotBar(mc).found();
     }
 
@@ -150,16 +146,19 @@ public class KillAuraModule extends Module {
     private void dropSprint(MinecraftClient mc) {
         mc.player.setSprinting(false);
         mc.options.sprintKey.setPressed(false);
-        mc.player.networkHandler.sendPacket(new ClientCommandC2SPacket(mc.player, ClientCommandC2SPacket.Mode.STOP_SPRINTING));
+        mc.player.networkHandler.sendPacket(
+                new net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket(
+                        mc.player, net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket.Mode.STOP_SPRINTING));
     }
 
     private void returnSprint(MinecraftClient mc) {
         mc.player.setSprinting(true);
         mc.options.sprintKey.setPressed(true);
-        mc.player.networkHandler.sendPacket(new ClientCommandC2SPacket(mc.player, ClientCommandC2SPacket.Mode.START_SPRINTING));
+        mc.player.networkHandler.sendPacket(
+                new net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket(
+                        mc.player, net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket.Mode.START_SPRINTING));
     }
 
-    // [THUNDER] calcRotations — GCD-доворот + накопление + шаги
     private void calcRotations(MinecraftClient mc, LivingEntity target, boolean ready) {
         if (target == null) return;
         Vec3d targetVec = getLegitLook(mc, target);
@@ -192,7 +191,6 @@ public class KillAuraModule extends Module {
         rotationPitch += (random.nextFloat() - 0.5f) * 0.15f;
     }
 
-    // [THUNDER] getLegitLook — DVD-точка, отражения, джиттер, верхушка за стеной
     private Vec3d getLegitLook(MinecraftClient mc, LivingEntity target) {
         Box box = target.getBoundingBox();
         double lenX = box.getLengthX(), lenY = box.getLengthY(), lenZ = box.getLengthZ();
@@ -229,10 +227,9 @@ public class KillAuraModule extends Module {
         return target.getPos().add(rotationPoint);
     }
 
-    // [THUNDER] autoCrit — ядро (Criticals.cancelCrit — п.3)
     private boolean autoCrit(MinecraftClient mc) {
         if (hitTicks > 0) return false;
-        if (mc.player.isOnGround() && smartCrits.getValue()) return false;
+        if (mc.player.isOnGround() && smartCrits) return false;
         return mc.player.fallDistance > 0.0F
                 && !mc.player.isOnGround()
                 && !mc.player.isClimbing()
@@ -241,7 +238,6 @@ public class KillAuraModule extends Module {
 
     private int getHitTicks() { return 6 + random.nextInt(4); }
 
-    // [THUNDER] findTarget + sort (4 режима из 6 — LowestDurability/HighestDurability требуют итерацию брони, добавлены)
     private LivingEntity findBestTarget(MinecraftClient mc) {
         Box searchBox = mc.player.getBoundingBox().expand(range.getValue());
         return mc.world.getEntitiesByClass(LivingEntity.class, searchBox, e -> {
@@ -265,6 +261,8 @@ public class KillAuraModule extends Module {
     }
 
     private float getFOVAngle(LivingEntity e) {
+        MinecraftClient mc = MinecraftClient.getInstance();   // ← было mc.player → «package mc does not exist»
+        if (mc.player == null) return Float.MAX_VALUE;
         double dx = e.getX() - mc.player.getX();
         double dz = e.getZ() - mc.player.getZ();
         float yaw = (float) MathHelper.wrapDegrees(Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
@@ -276,8 +274,7 @@ public class KillAuraModule extends Module {
         return mc.player.distanceTo(e) <= range.getValue();
     }
 
-    // [THUNDER] замена Managers.PLAYER.checkRtx (PlayerUtility — п.2)
     private boolean canSeeTarget(MinecraftClient mc, PlayerEntity from, LivingEntity to) {
         return PlayerUtility.canSee(mc, from, to, range.getValue());
     }
-}
+    }
