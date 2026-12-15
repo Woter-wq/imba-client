@@ -34,17 +34,23 @@ public class KillAuraModule extends Module {
     public static LivingEntity currentTarget = null;
     private final Random random = new Random();
 
-    // --- Переменные для плавного поворота (как в ThunderHack/LiquidBounce) ---
+    // --- Плавный поворот с накоплением угла ---
     private float lastYaw = 0f;
     private float lastPitch = 0f;
     private boolean hasLastRotation = false;
 
-    // ── Кулдаун атаки (тики) ────────────────────────────────────
+    // --- Точка прицеливания внутри хитбокса цели (движется между ударами) ---
+    private Vec3d aimPointOffset = Vec3d.ZERO;
+    private Vec3d aimPointMotion = Vec3d.ZERO;
+    private static final float MIN_MOTION_XZ = 0.003f, MAX_MOTION_XZ = 0.03f;
+    private static final float MIN_MOTION_Y  = 0.001f, MAX_MOTION_Y  = 0.03f;
+
+    // --- Кулдаун атаки (тики) ---
     private int attackCooldown;
     private static final int COOLDOWN_TICKS = 6;
     private static final int POST_ATTACK_DELAY = 2;
 
-    // ── Нерегулярный ритм (SpookyTime) ──────────────────────────
+    // --- Нерегулярный ритм ударов ---
     private int tickCounter = 0;
     private int nextAttackAt = 6 + random.nextInt(4);
 
@@ -68,10 +74,8 @@ public class KillAuraModule extends Module {
         if (mc.player == null || mc.world == null || mc.currentScreen != null) return;
         if (mc.player.getAttackCooldownProgress(0.5f) < 1.0f) return;
 
-        // 1. Тиковый кулдаун (FunTime/DexLand)
         if (attackCooldown > 0) { attackCooldown--; return; }
 
-        // 2. Нерегулярный ритм (SpookyTime)
         tickCounter++;
         if (tickCounter < nextAttackAt) return;
         tickCounter = 0;
@@ -83,7 +87,6 @@ public class KillAuraModule extends Module {
             return;
         }
 
-        // 3. Фиксация цели (HolyWorld)
         if (currentTarget == null || !isValidTarget(mc, currentTarget)) {
             currentTarget = findBestTarget(mc);
         } else if (!isValidTarget(mc, currentTarget)) {
@@ -91,12 +94,13 @@ public class KillAuraModule extends Module {
         }
         if (currentTarget == null) return;
 
-        // Умный хитбокс
+        // Точка удара гуляет по хитбоксу, а не стоит в центре
+        Vec3d aim = getMovingAimPoint(currentTarget, mc);
         Box box = currentTarget.getBoundingBox();
         Vec3d eyePos = mc.player.getEyePos();
-        double targetX = MathHelper.clamp(eyePos.x, box.minX, box.maxX);
-        double targetY = MathHelper.clamp(eyePos.y + 0.5, box.minY, box.maxY);
-        double targetZ = MathHelper.clamp(eyePos.z, box.minZ, box.maxZ);
+        double targetX = aim.x;
+        double targetY = aim.y;
+        double targetZ = aim.z;
 
         double dx = targetX - eyePos.x;
         double dy = targetY - eyePos.y;
@@ -106,7 +110,6 @@ public class KillAuraModule extends Module {
         float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0f);
         float targetPitch = (float) -Math.toDegrees(Math.atan2(dy, horiz));
 
-        // 4. FOV-фильтр 60° (DexLand)
         float yawDiff = MathHelper.wrapDegrees(targetYaw - mc.player.getYaw());
         float pitchDiff = targetPitch - mc.player.getPitch();
         if (Math.abs(yawDiff) > 60.0f) return;
@@ -117,7 +120,6 @@ public class KillAuraModule extends Module {
             hasLastRotation = true;
         }
 
-        // 5. Медленные шаги поворота (FunTime/HolyWorld)
         float maxYawStep = (rotationMode == RotationMode.SMOOTH) ? 12.0f : 6.0f;
         float maxPitchStep = (rotationMode == RotationMode.SMOOTH) ? 8.0f : 4.0f;
 
@@ -127,18 +129,14 @@ public class KillAuraModule extends Module {
         lastYaw += MathHelper.clamp(fixedYaw, -maxYawStep, maxYawStep);
         lastPitch += MathHelper.clamp(fixedPitch, -maxPitchStep, maxPitchStep);
 
-        // 6. Микро-шум 0.15 (SpookyTime)
         mc.player.setYaw(lastYaw + (random.nextFloat() - 0.5f) * 0.15f);
         mc.player.setPitch(lastPitch + (random.nextFloat() - 0.5f) * 0.15f);
 
-        // 7. Проверка видимости сквозь стены (все античиты)
         if (!canSeeTarget(mc, mc.player, currentTarget)) return;
 
-        // Рейтрейс по хитбоксу
         Vec3d lookVec = mc.player.getRotationVec(1.0F);
         boolean rayHits = box.raycast(eyePos, eyePos.add(lookVec.multiply(range))).isPresent();
 
-        // 8. Порог удара 5° (HolyWorld)
         if (rayHits && Math.abs(yawDiff) <= 5.0f && Math.abs(pitchDiff) <= 5.0f) {
             boolean isCrit = mc.player.fallDistance > 0.0F
                     && !mc.player.isOnGround()
@@ -176,8 +174,45 @@ public class KillAuraModule extends Module {
         return mc.player.distanceTo(e) <= range;
     }
 
-    // ── Рейкаст от глаз до центра хитбокса (отсекает стены) ────
-    // Работает на 1.20.x и 1.21.x без HitContext и без BlockShapeType
+    // Точка прицеливания не стоит в центре хитбокса — она плавно движется
+    // внутри него и отталкивается от стенок. Снаружи выглядит как живая наводка.
+    private Vec3d getMovingAimPoint(LivingEntity target, MinecraftClient mc) {
+        Box box = target.getBoundingBox();
+        double lenX = box.getLengthX(), lenY = box.getLengthY(), lenZ = box.getLengthZ();
+
+        if (aimPointMotion.equals(Vec3d.ZERO))
+            aimPointMotion = new Vec3d((random.nextFloat() - 0.5f) * 0.1f,
+                    (random.nextFloat() - 0.5f) * 0.1f,
+                    (random.nextFloat() - 0.5f) * 0.1f);
+
+        aimPointOffset = aimPointOffset.add(aimPointMotion);
+
+        if (aimPointOffset.x >= (lenX - 0.05) / 2f)
+            aimPointMotion = new Vec3d(-random.nextFloat() * MAX_MOTION_XZ, aimPointMotion.y, aimPointMotion.z);
+        if (aimPointOffset.x <= -(lenX - 0.05) / 2f)
+            aimPointMotion = new Vec3d(random.nextFloat() * MAX_MOTION_XZ, aimPointMotion.y, aimPointMotion.z);
+        if (aimPointOffset.y >= lenY)
+            aimPointMotion = new Vec3d(aimPointMotion.x, -random.nextFloat() * MAX_MOTION_Y, aimPointMotion.z);
+        if (aimPointOffset.y <= 0.05)
+            aimPointMotion = new Vec3d(aimPointMotion.x, random.nextFloat() * MAX_MOTION_Y, aimPointMotion.z);
+        if (aimPointOffset.z >= (lenZ - 0.05) / 2f)
+            aimPointMotion = new Vec3d(aimPointMotion.x, aimPointMotion.y, -random.nextFloat() * MAX_MOTION_XZ);
+        if (aimPointOffset.z <= -(lenZ - 0.05) / 2f)
+            aimPointMotion = new Vec3d(aimPointMotion.x, aimPointMotion.y, random.nextFloat() * MAX_MOTION_XZ);
+
+        aimPointOffset = aimPointOffset.add((random.nextFloat() - 0.5f) * 0.06f, 0f, (random.nextFloat() - 0.5f) * 0.06f);
+
+        // Цель за стеной — целимся в верх хитбокса
+        if (!mc.player.canSee(target)) {
+            return target.getPos().add(
+                    (random.nextFloat() - 0.5f) * 0.3f,
+                    lenY,
+                    (random.nextFloat() - 0.5f) * 0.3f);
+        }
+
+        return target.getPos().add(aimPointOffset);
+    }
+
     private boolean canSeeTarget(MinecraftClient mc, PlayerEntity from, LivingEntity to) {
         Vec3d eye = from.getEyePos();
         Vec3d end = to.getBoundingBox().getCenter();
